@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct HourglassView: View {
-    /// The elapsed fraction from this local midnight to the next.
+    /// The elapsed fraction of the scheduled daytime or nighttime period.
     let progress: Double
     let isDay: Bool
     let animated: Bool
@@ -27,7 +27,7 @@ struct HourglassView: View {
                 }
             }
 
-            if elapsed < 1 {
+            if elapsed > 0 && elapsed < 1 {
                 if animated && !reduceMotion && scenePhase == .active {
                     TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { tick in
                         stream(palette, end: bottomLevel, time: tick.date.timeIntervalSinceReferenceDate)

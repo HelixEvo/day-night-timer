@@ -2,21 +2,18 @@ import Foundation
 
 struct DayPhase {
     let isDay: Bool
+    let start: Date?
     let end: Date?
+
+    // Use elapsed seconds between local transitions, including short and long BST nights.
+    func progress(at date: Date) -> Double {
+        guard let start, let end, start < end else { return 0 }
+        let fraction = date.timeIntervalSince(start) / end.timeIntervalSince(start)
+        return min(1, max(0, fraction))
+    }
 }
 
 enum DayCycle {
-    static func dayInterval(at date: Date, calendar: Calendar = .current) -> DateInterval {
-        // Calendar supplies the actual two midnights, including 23- and 25-hour days.
-        calendar.dateInterval(of: .day, for: date)
-            ?? DateInterval(start: calendar.startOfDay(for: date), duration: 86_400)
-    }
-
-    static func dayProgress(at date: Date, calendar: Calendar = .current) -> Double {
-        let interval = dayInterval(at: date, calendar: calendar)
-        return min(1, max(0, date.timeIntervalSince(interval.start) / interval.duration))
-    }
-
     static func phase(at date: Date, settings: TimerSettings, calendar: Calendar = .current) -> DayPhase {
         if settings.mode == .sun,
            let latitude = settings.latitude, (-90...90).contains(latitude),
@@ -48,7 +45,7 @@ enum DayCycle {
 
         let current = changes.last { $0.time <= date }
         let next = changes.first { $0.time > date }
-        return DayPhase(isDay: current?.isDay ?? false, end: next?.time)
+        return DayPhase(isDay: current?.isDay ?? false, start: current?.time, end: next?.time)
     }
 }
 
@@ -69,7 +66,9 @@ private struct SolarHorizon {
     func phase(at date: Date) -> DayPhase {
         let second = floor(date.timeIntervalSince1970)
         let isDay = height(at: second) >= 0
-        return DayPhase(isDay: isDay, end: nextBoundary(from: second, isDay: isDay))
+        return DayPhase(isDay: isDay,
+                        start: boundary(from: second, isDay: isDay, direction: -1),
+                        end: boundary(from: second, isDay: isDay, direction: 1))
     }
 
     // US Naval Observatory solar coordinates (https://aa.usno.navy.mil/faq/sun_approx).
@@ -89,20 +88,20 @@ private struct SolarHorizon {
         return latitudeSin * declinationSin + latitudeCos * declinationCos * cos(hourAngle) - Self.horizon
     }
 
-    private func nextBoundary(from second: Double, isDay: Bool) -> Date? {
+    private func boundary(from second: Double, isDay: Bool, direction: Int) -> Date? {
         let longitudeOffset = longitude * 240  // Four minutes per degree east of Greenwich.
         let halfDayIndex = Int(floor((second + longitudeOffset) / Self.halfDay))
         var previous = second
 
-        // Check successive solar noons and midnights. At the poles the next crossing
-        // may be months away. The starting offset admits extrema near the current time.
+        // Search for the surrounding sunrise and sunset, even across a polar season.
+        // The starting offset admits extrema near the current time in either direction.
         for offset in -1...735 {
-            let index = halfDayIndex + offset
+            let index = halfDayIndex + offset * direction
             let meanTransit = Double(index) * Self.halfDay - longitudeOffset
             let sample = extremum(near: meanTransit, isNoon: !index.isMultiple(of: 2)).rounded()
-            guard sample > previous else { continue }
+            guard (sample - previous) * Double(direction) > 0 else { continue }
             if (height(at: sample) >= 0) != isDay {
-                return crossing(between: previous, and: sample)
+                return crossing(between: min(previous, sample), and: max(previous, sample))
             }
             previous = sample
         }

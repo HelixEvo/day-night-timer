@@ -8,9 +8,11 @@ If something goes wrong, tell us which iPhone or iPad you use, your iOS or iPadO
 
 Tap the sliders button at the top right, choose **Schedule**, then set **Day begins** and **Night begins**. Tap **Done**. The sky follows those times on your device’s local clock, including when the clocks change for British Summer Time. For example, setting **Night begins** to 19:00 brings out the moon at 7 pm even in midsummer.
 
-## Why is the sand still moving at night?
+## When does the hourglass start again?
 
-The hourglass measures the whole day. The lower chamber fills from one local midnight to the next, including on days when the clocks go forward or back. Changing when the moon appears only changes the sky.
+All the sand starts at the top when day begins and again when night begins. The bottom fills as the current day or night passes. For example, with **Day begins** set to 07:00 and **Night begins** set to 19:00, the sand is halfway down at 13:00. At 19:00 the moon appears, the sand returns to the top and the timer counts down to 07:00 the next morning.
+
+When you change the schedule and tap **Done**, the app shows how far you are through the new day or night. The widgets follow the same schedule at their next refresh.
 
 ## How do I follow local sunrise and sunset?
 
