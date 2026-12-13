@@ -6,11 +6,6 @@ on:
         description: Use the Intel Mac pool if the usual Mac queue is busy
         type: boolean
         default: false
-  push:
-    branches: [agent/store-screenshots]
-    paths:
-      - '.github/workflows/store-screenshots.yml'
-      - 'Scripts/store_screenshots.py'
 
 permissions:
   contents: read
@@ -36,14 +31,3 @@ jobs:
           path: build/AppStoreScreenshots/
           if-no-files-found: error
           retention-days: 7
-      - name: Check small simulator previews for the capture PR
-        if: github.event_name == 'push'
-        run: |
-          # Review only small copies of the synthetic simulator screens on this branch.
-          for shot in build/AppStoreScreenshots/*/*; do
-            thumb="$RUNNER_TEMP/review.jpg"
-            sips -Z 460 -s format jpeg -s formatOptions 58 "$shot" --out "$thumb" >/dev/null
-            echo "::group::Preview $shot"
-            echo "SIMULATOR_PREVIEW $shot $(base64 -i "$thumb" | tr -d '\n')"
-            echo "::endgroup::"
-          done
