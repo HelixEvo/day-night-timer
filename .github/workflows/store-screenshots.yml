@@ -1,29 +1,33 @@
-name: Verify saved screenshot selection
+name: App Store screenshots
 on:
-  push:
-    branches: [agent/wait-for-timer-screen]
+  workflow_dispatch:
+    inputs:
+      alternate_runner:
+        description: Use the Intel Mac pool if the usual Mac queue is busy
+        type: boolean
+        default: false
+
 permissions:
   contents: read
-  actions: read
+
 jobs:
-  inspect:
-    runs-on: macos-15-intel
-    timeout-minutes: 5
+  screenshots:
+    runs-on: ${{ inputs.alternate_runner && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: 38
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Check the existing captures with macOS sips
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Capture the app in iPhone and iPad simulators
         run: |
-          gh run download 49135861892 --dir "$RUNNER_TEMP/original"
-          gh run download 49137368295 --dir "$RUNNER_TEMP/retry"
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          from Scripts import store_screenshots as shots
-          for folder in ('original', 'retry'):
-              for image in sorted((Path(os.environ['RUNNER_TEMP'])/folder).rglob('*.jpeg')):
-                  print(folder, image.parent.name, image.name, shots.settings_visible(image))
-          PY
+          if [[ -d /Applications/Xcode_26.3.app ]]; then
+            export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+          fi
+          xcodebuild -version
+          python3 -u Scripts/store_screenshots.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Day-Night-Timer-App-Store
+          path: build/AppStoreScreenshots/
+          if-no-files-found: error
+          retention-days: 7
