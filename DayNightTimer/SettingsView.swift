@@ -28,15 +28,15 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Lighting", selection: $draft.mode) {
+                    Picker("Timing", selection: $draft.mode) {
                         Text("Schedule").tag(TimerSettings.Mode.fixed)
                         Text("Sunrise & sunset").tag(TimerSettings.Mode.sun)
                     }
                     .pickerStyle(.segmented)
                 } header: {
-                    Text("Day and night lighting")
+                    Text("When day and night begin")
                 } footer: {
-                    Text("The sand always measures the whole day, from midnight to midnight.")
+                    Text("The sand starts at the top when day begins and again when night begins. It runs until the next change.")
                 }
 
                 if draft.mode == .fixed {
