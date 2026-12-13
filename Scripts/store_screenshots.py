@@ -101,6 +101,20 @@ def create_device(family, names):
     raise RuntimeError(f"Install an iOS Simulator runtime with a supported {family} in Xcode.")
 
 
+def settings_visible(path):
+    # Both settings screens have a dark panel in the centre. A slow simulator can
+    # still show the bright noon timer while the sheet's presentation is pending.
+    with tempfile.TemporaryDirectory() as tmp:
+        sample = Path(tmp) / "centre.bmp"
+        subprocess.run(["sips", "-c", "1", "1", "-s", "format", "bmp", str(path),
+                        "--out", str(sample)], check=True, stdout=subprocess.DEVNULL)
+        data = sample.read_bytes()
+        offset = int.from_bytes(data[10:14], "little")
+        if data[:2] != b"BM" or int.from_bytes(data[28:30], "little") not in (24, 32):
+            raise RuntimeError("Unexpected format for the settings preview pixel.")
+        return max(data[offset:offset + 3]) < 110
+
+
 def capture(device, output, scene, hour, settings, sizes):
     print(f"Opening {scene} at {hour:02d}:00")
     screen = "settings" if settings else "timer"
@@ -117,7 +131,7 @@ def capture(device, output, scene, hour, settings, sizes):
             raise RuntimeError(f"{scene} did not appear on the {output.name} simulator.")
         time.sleep(0.5)
     # Allow the first frame and any sheet animation to settle after onAppear.
-    for delay in (4, 6, 12):
+    for delay in (10 if settings else 4, 8, 15):
         time.sleep(delay)
         for ext in ("png", "jpeg"):
             path = output / f"{scene}.{ext}"
@@ -132,7 +146,8 @@ def capture(device, output, scene, hour, settings, sizes):
             if size not in sizes:
                 raise RuntimeError(f"Unexpected resolution for {path}: {size}")
             # A plain white iPhone launch image can exceed 45 KB just from the sensor cutout.
-            if props.get("hasAlpha") == "no" and path.stat().st_size > size[0] * size[1] // 40:
+            if (props.get("hasAlpha") == "no" and path.stat().st_size > size[0] * size[1] // 40
+                    and (not settings or settings_visible(path))):
                 print(f"{output.name} {path.name}: {size[0]} × {size[1]}")
                 return
             path.unlink()
