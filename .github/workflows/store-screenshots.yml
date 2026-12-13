@@ -1,22 +1,25 @@
 name: App Store screenshots
 on:
+  push:
+    branches: [agent/refresh-store-screenshots]
   workflow_dispatch:
     inputs:
       alternate_runner:
         description: Use the Intel Mac pool if the usual Mac queue is busy
         type: boolean
         default: false
-  push:
-    branches: [agent/store-screenshots]
-    paths:
-      - '.github/workflows/store-screenshots.yml'
-      - 'Scripts/store_screenshots.py'
 
 permissions:
   contents: read
 
 jobs:
   screenshots:
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPhone-Large, iPad]
+    env:
+      SCREEN_FAMILY: ${{ matrix.device }}
     runs-on: ${{ inputs.alternate_runner && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 38
     steps:
@@ -29,21 +32,16 @@ jobs:
             export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
           fi
           xcodebuild -version
-          python3 -u Scripts/store_screenshots.py
+          python3 -u - <<'PY'
+          from Scripts import store_screenshots as shots
+          import os
+          family = os.environ["SCREEN_FAMILY"]
+          shots.DEVICES = {family: shots.DEVICES[family]}
+          shots.main()
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Day-Night-Timer-App-Store
+          name: Day-Night-Timer-${{ matrix.device }}
           path: build/AppStoreScreenshots/
           if-no-files-found: error
-          retention-days: 7
-      - name: Check small simulator previews for the capture PR
-        if: github.event_name == 'push'
-        run: |
-          # Review only small copies of the synthetic simulator screens on this branch.
-          for shot in build/AppStoreScreenshots/*/*; do
-            thumb="$RUNNER_TEMP/review.jpg"
-            sips -Z 460 -s format jpeg -s formatOptions 58 "$shot" --out "$thumb" >/dev/null
-            echo "::group::Preview $shot"
-            echo "SIMULATOR_PREVIEW $shot $(base64 -i "$thumb" | tr -d '\n')"
-            echo "::endgroup::"
-          done
+          retention-days: 30
