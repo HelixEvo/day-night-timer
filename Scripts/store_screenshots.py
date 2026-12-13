@@ -54,10 +54,17 @@ def build(work):
             let exampleDate = Calendar.current.date(
                 bySettingHour: Int(ProcessInfo.processInfo.environment["DNT_HOUR"] ?? "") ?? 12,
                 minute: 0, second: 0, of: tick.date) ?? tick.date""")
-    # Hide the host's clock when the example time differs from the actual time.
+    # Signal readiness from the visible SwiftUI view in the disposable build only.
+    # A successful simctl launch can still leave a blank launch screen for many seconds.
+    def on_appear(screen):
+        return f""".onAppear {{
+                let url = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("tmp/dnt-{screen}")
+                try? Data().write(to: url)
+            }}"""
+
     replace_once(work / "DayNightTimer/DayNightTimerApp.swift",
                  "ContentView(settings: $settings)",
-                 "ContentView(settings: $settings).statusBarHidden(true)")
+                 "ContentView(settings: $settings).statusBarHidden(true)" + on_appear("timer"))
     replace_once(view, "var showSettings = false",
                  'var showSettings = ProcessInfo.processInfo.environment["DNT_SETTINGS"] == "1"')
     replace_once(work / "DayNightTimer/SettingsView.swift",
@@ -67,7 +74,7 @@ def build(work):
         _draft = State(initialValue: initial)""")
     replace_once(work / "DayNightTimer/SettingsView.swift",
                  ".preferredColorScheme(.dark)",
-                 ".preferredColorScheme(.dark).statusBarHidden(true)")
+                 ".preferredColorScheme(.dark).statusBarHidden(true)" + on_appear("settings"))
     subprocess.run(["xcodebuild", "-quiet", "-project", "DayNightTimer.xcodeproj",
                     "-scheme", "DayNightTimer", "-configuration", "Debug",
                     "-destination", "generic/platform=iOS Simulator",
@@ -96,12 +103,21 @@ def create_device(family, names):
 
 def capture(device, output, scene, hour, settings, sizes):
     print(f"Opening {scene} at {hour:02d}:00")
+    screen = "settings" if settings else "timer"
+    ready = Path(sim("get_app_container", device, BUNDLE, "data")) / "tmp" / f"dnt-{screen}"
+    ready.unlink(missing_ok=True)
     env = dict(os.environ, SIMCTL_CHILD_DNT_HOUR=str(hour),
                SIMCTL_CHILD_DNT_SETTINGS=str(int(settings is not None)),
                SIMCTL_CHILD_DNT_SUN=str(int(settings == "sun")))
     sim("launch", "--terminate-running-process", device, BUNDLE,
         "-AppleLanguages", "(en-GB)", "-AppleLocale", "en_GB", env=env)
-    for delay in (12 if scene.startswith("01") else 7, 5, 8):
+    deadline = time.monotonic() + 150
+    while not ready.exists():
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"{scene} did not appear on the {output.name} simulator.")
+        time.sleep(0.5)
+    # Allow the first frame and any sheet animation to settle after onAppear.
+    for delay in (4, 6, 12):
         time.sleep(delay)
         for ext in ("png", "jpeg"):
             path = output / f"{scene}.{ext}"
@@ -115,7 +131,8 @@ def capture(device, output, scene, hour, settings, sizes):
             size = (int(props["pixelWidth"]), int(props["pixelHeight"]))
             if size not in sizes:
                 raise RuntimeError(f"Unexpected resolution for {path}: {size}")
-            if props.get("hasAlpha") == "no" and path.stat().st_size > 45000:
+            # A plain white iPhone launch image can exceed 45 KB just from the sensor cutout.
+            if props.get("hasAlpha") == "no" and path.stat().st_size > size[0] * size[1] // 40:
                 print(f"{output.name} {path.name}: {size[0]} × {size[1]}")
                 return
             path.unlink()
