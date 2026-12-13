@@ -5,16 +5,15 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Binding var settings: TimerSettings
     @State private var showSettings = false
-    @State private var lighting = LightingCache()
+    @State private var phaseCache = PhaseCache()
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { tick in
-            let date = tick.date
+            // The first second of a new period shows an empty lower chamber.
+            let date = Date(timeIntervalSinceReferenceDate: floor(tick.date.timeIntervalSinceReferenceDate))
             let calendar = Calendar.current
-            let phase = lighting.phase(at: date, settings: settings, calendar: calendar)
-            let day = DayCycle.dayInterval(at: date, calendar: calendar)
-            let progress = DayCycle.dayProgress(at: date, calendar: calendar)
-            DayDisplay(date: date, day: day, phase: phase, progress: progress,
+            let phase = phaseCache.phase(at: date, settings: settings, calendar: calendar)
+            DayDisplay(date: date, phase: phase,
                        usesSun: settings.mode == .sun && settings.latitude != nil && settings.longitude != nil,
                        animateGlass: scenePhase == .active && !showSettings,
                        openSettings: { showSettings = true })
@@ -23,17 +22,17 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 settings = TimerSettings.load()
-                lighting = LightingCache()
+                phaseCache = PhaseCache()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
-            lighting = LightingCache()
+            phaseCache = PhaseCache()
         }
     }
 }
 
 // A solar phase can last months near a pole. Keep astronomical work off the animation clock.
-private final class LightingCache {
+private final class PhaseCache {
     private var last: (at: Date, settings: TimerSettings, zone: TimeZone, phase: DayPhase)?
 
     func phase(at date: Date, settings: TimerSettings, calendar: Calendar) -> DayPhase {
@@ -51,12 +50,12 @@ private final class LightingCache {
 private struct DayDisplay: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let date: Date
-    let day: DateInterval
     let phase: DayPhase
-    let progress: Double
     let usesSun: Bool
     let animateGlass: Bool
     let openSettings: () -> Void
+
+    private var progress: Double { phase.progress(at: date) }
 
     private var ink: Color {
         phase.isDay ? Color(red: 0.04, green: 0.12, blue: 0.21) : .white
@@ -168,7 +167,7 @@ private struct DayDisplay: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Day elapsed").font(.headline)
+                    Text(phase.isDay ? "Day elapsed" : "Night elapsed").font(.headline)
                     Spacer(minLength: 8)
                     Text(progress, format: .percent.precision(.fractionLength(0)).rounded(rule: .down))
                         .font(.system(.title3, design: .rounded, weight: .semibold))
@@ -214,19 +213,35 @@ private struct DayDisplay: View {
         }
     }
 
+    @ViewBuilder
     private var remaining: some View {
-        let seconds = max(0, day.end.timeIntervalSince(date))
-        let minutes = Int(seconds / 60)
-        let value = minutes < 1 ? "<1m" : (minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h \(minutes % 60)m")
-        return VStack(alignment: .leading, spacing: 4) {
-            Text("Until midnight").font(.subheadline).foregroundStyle(secondaryInk)
-            Text(value).font(.headline).monospacedDigit()
+        if let end = phase.end {
+            let seconds = max(0, end.timeIntervalSince(date))
+            let minutes = Int(ceil(seconds / 60))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(phase.isDay ? "Until night" : "Until day")
+                    .font(.subheadline)
+                    .foregroundStyle(secondaryInk)
+                Group {
+                    if seconds < 60 {
+                        Text("<1m")
+                    } else if minutes < 60 {
+                        Text("\(minutes)m")
+                    } else {
+                        Text("\(minutes / 60)h \(minutes % 60)m")
+                    }
+                }
+                .font(.headline)
+                .monospacedDigit()
+            }
+            .accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine)
     }
 
     private var transition: some View {
-        let label = phase.isDay ? (usesSun ? "Sunset" : "Night begins") : (usesSun ? "Sunrise" : "Day begins")
+        let label = usesSun
+            ? (phase.isDay ? "Sunset" : "Sunrise")
+            : (phase.isDay ? "Day ends" : "Night ends")
         return VStack(alignment: .leading, spacing: 4) {
             Text(label).font(.subheadline).foregroundStyle(secondaryInk)
             if let end = phase.end {
@@ -295,9 +310,8 @@ struct DayDisplay_Previews: PreviewProvider {
     private static func example(hour: Int) -> some View {
         let calendar = Calendar.current
         let date = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: .now) ?? .now
-        return DayDisplay(date: date, day: DayCycle.dayInterval(at: date, calendar: calendar),
+        return DayDisplay(date: date,
                           phase: DayCycle.phase(at: date, settings: TimerSettings(), calendar: calendar),
-                          progress: DayCycle.dayProgress(at: date, calendar: calendar),
                           usesSun: false, animateGlass: false, openSettings: {})
     }
 }

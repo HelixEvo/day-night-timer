@@ -3,16 +3,9 @@ import WidgetKit
 
 private struct HourglassEntry: TimelineEntry {
     let date: Date
-    let day: DateInterval
     let phase: DayPhase
-    let progress: Double
 
-    init(date: Date, phase: DayPhase, calendar: Calendar) {
-        self.date = date
-        day = DayCycle.dayInterval(at: date, calendar: calendar)
-        self.phase = phase
-        progress = DayCycle.dayProgress(at: date, calendar: calendar)
-    }
+    var progress: Double { phase.progress(at: date) }
 }
 
 private struct HourglassTimeline: TimelineProvider {
@@ -20,7 +13,7 @@ private struct HourglassTimeline: TimelineProvider {
         let now = Date.now
         let calendar = Calendar.current
         let phase = DayCycle.phase(at: now, settings: TimerSettings.load(), calendar: calendar)
-        return HourglassEntry(date: now, phase: phase, calendar: calendar)
+        return HourglassEntry(date: now, phase: phase)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (HourglassEntry) -> Void) {
@@ -31,7 +24,8 @@ private struct HourglassTimeline: TimelineProvider {
         let now = Date.now
         let settings = TimerSettings.load()
         let calendar = Calendar.current
-        let horizon = now.addingTimeInterval(30 * 3600)
+        let horizon = now.addingTimeInterval(12 * 3600)
+        let sampleInterval: TimeInterval = 5 * 60
         var cursor = now
         var entries: [HourglassEntry] = []
 
@@ -40,23 +34,19 @@ private struct HourglassTimeline: TimelineProvider {
             if let transition = phase.end, transition <= cursor {
                 phase = DayCycle.phase(at: cursor, settings: settings, calendar: calendar)
             }
-            let entry = HourglassEntry(date: cursor, phase: phase, calendar: calendar)
-            entries.append(entry)
+            entries.append(HourglassEntry(date: cursor, phase: phase))
 
-            // Midnight resets the sand. Sunrise and sunset only change its colour.
-            var boundary = entry.day.end
-            if let transition = entry.phase.end, transition > cursor {
-                boundary = min(boundary, transition)
+            // Give each day/night change its own snapshot, even between normal samples.
+            let nextSample = cursor.addingTimeInterval(sampleInterval)
+            if let end = phase.end, end > cursor, end.timeIntervalSince(nextSample) < sampleInterval {
+                cursor = end
+            } else {
+                cursor = nextSample
             }
-            let nextSample = cursor.addingTimeInterval(15 * 60)
-            // Coalesce a regular snapshot with a transition less than five minutes later.
-            cursor = boundary > cursor && boundary <= nextSample.addingTimeInterval(300)
-                ? boundary
-                : nextSample
         }
 
-        // The remaining entries still cover the next morning if iPadOS delays a reload.
-        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(18 * 3600))))
+        // Keep six hours of entries in reserve if iPadOS delays the next timeline.
+        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(6 * 3600))))
     }
 }
 
@@ -149,7 +139,7 @@ private struct HourglassWidgetView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.phase.isDay ? "Daytime" : "Nighttime")
-        .accessibilityValue(Text("\(entry.progress, format: .percent.precision(.fractionLength(0)).rounded(rule: .down)) of the day elapsed"))
+        .accessibilityValue(Text("\(entry.progress, format: .percent.precision(.fractionLength(0)).rounded(rule: .down)) elapsed"))
         .accessibilityAddTraits(.isImage)
     }
 
@@ -161,7 +151,7 @@ private struct HourglassWidgetView: View {
                     Text(entry.progress, format: .percent.precision(.fractionLength(0)).rounded(rule: .down))
                         .font(.system(size: 29, weight: .medium, design: .rounded))
                         .monospacedDigit()
-                    Text("of day elapsed")
+                    Text(entry.phase.isDay ? "of day elapsed" : "of night elapsed")
                         .font(.caption2)
                         .foregroundStyle(secondaryInk)
                 }
@@ -183,14 +173,16 @@ private struct HourglassWidgetView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     phaseLabel
                     Spacer(minLength: 3)
-                    Text(timerInterval: entry.day.start...entry.day.end, countsDown: true)
-                        .font(.system(size: 32, weight: .light, design: .rounded))
-                        .monospacedDigit()
-                        .minimumScaleFactor(0.65)
-                        .lineLimit(1)
-                    Text("until midnight")
-                        .font(.caption)
-                        .foregroundStyle(secondaryInk)
+                    if let start = entry.phase.start, let end = entry.phase.end, start < end {
+                        Text(timerInterval: start...end, countsDown: true)
+                            .font(.system(size: 32, weight: .light, design: .rounded))
+                            .monospacedDigit()
+                            .minimumScaleFactor(0.65)
+                            .lineLimit(1)
+                        Text(entry.phase.isDay ? "until night" : "until day")
+                            .font(.caption)
+                            .foregroundStyle(secondaryInk)
+                    }
                     Spacer(minLength: 4)
                     nextTransition
                         .font(.caption.weight(.medium))
@@ -229,14 +221,14 @@ private struct HourglassWidgetView: View {
             if let end = entry.phase.end {
                 if end.timeIntervalSince(entry.date) > 24 * 3600 {
                     if entry.phase.isDay {
-                        Text("Night on \(end, format: .dateTime.day().month(.abbreviated))")
+                        Text("Day ends \(end, format: .dateTime.day().month(.abbreviated))")
                     } else {
-                        Text("Day on \(end, format: .dateTime.day().month(.abbreviated))")
+                        Text("Night ends \(end, format: .dateTime.day().month(.abbreviated))")
                     }
                 } else if entry.phase.isDay {
-                    Text("Night at \(end, style: .time)")
+                    Text("Day ends at \(end, style: .time)")
                 } else {
-                    Text("Day at \(end, style: .time)")
+                    Text("Night ends at \(end, style: .time)")
                 }
             } else {
                 Text(entry.phase.isDay ? "Daylight continues" : "Night continues")
@@ -261,7 +253,7 @@ struct DayNightTimerWidget: Widget {
             HourglassWidgetView(entry: entry, layout: .detailed)
         }
         .configurationDisplayName("Day & Night Timer")
-        .description("Watch the day fill the hourglass and see when the light changes.")
+        .description("See how much of the current day or night has passed and when it ends.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -272,7 +264,7 @@ private struct SimpleHourglassWidget: Widget {
             HourglassWidgetView(entry: entry, layout: .simple)
         }
         .configurationDisplayName("Simple Hourglass")
-        .description("See day or night at a glance. The ring fills as the day passes.")
+        .description("The ring and sand start again when day or night begins.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }
