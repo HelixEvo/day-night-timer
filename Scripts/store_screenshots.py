@@ -21,8 +21,14 @@ DEVICES = {
               "iPad Air 13-inch (M2)", "iPad Pro (12.9-inch) (6th generation)"],
              {(2064, 2752), (2048, 2732)}),
 }
-SCENES = [("01-Day", "12:00"), ("02-Night", "21:00"), ("03-Schedule", "12:00"),
-          ("04-Sunrise-and-sunset", "12:00")]
+# Show the active day and night, then the reset at the default day boundary.
+SCENES = [
+    ("01-Day", 12, None),
+    ("02-Night", 21, None),
+    ("03-Day-begins", 7, None),
+    ("04-Schedule", 12, "fixed"),
+    ("05-Sunrise-and-sunset", 12, "sun"),
+]
 
 
 def sim(*args, **kwargs):
@@ -42,7 +48,10 @@ def build(work):
     for folder in ("DayNightTimer.xcodeproj", "DayNightTimer", "DayNightTimerWidget", "Shared"):
         shutil.copytree(ROOT / folder, work / folder, ignore=shutil.ignore_patterns("xcuserdata"))
     view = work / "DayNightTimer/ContentView.swift"
-    replace_once(view, "let date = tick.date", """let date = Calendar.current.date(
+    # Replace only the clock input. Keep the app's rounding and schedule calculations intact.
+    replace_once(view, "tick.date", "exampleDate")
+    replace_once(view, "{ tick in", """{ tick in
+            let exampleDate = Calendar.current.date(
                 bySettingHour: Int(ProcessInfo.processInfo.environment["DNT_HOUR"] ?? "") ?? 12,
                 minute: 0, second: 0, of: tick.date) ?? tick.date""")
     # Hide the host's clock when the example time differs from the actual time.
@@ -63,6 +72,7 @@ def build(work):
                     "-scheme", "DayNightTimer", "-configuration", "Debug",
                     "-destination", "generic/platform=iOS Simulator",
                     "-derivedDataPath", str(work / "DerivedData"),
+                    "ARCHS=" + os.uname().machine, "ONLY_ACTIVE_ARCH=YES",
                     "CODE_SIGNING_ALLOWED=NO", "build"], cwd=work, check=True)
     return work / "DerivedData/Build/Products/Debug-iphonesimulator/DayNightTimer.app"
 
@@ -84,11 +94,11 @@ def create_device(family, names):
     raise RuntimeError(f"Install an iOS Simulator runtime with a supported {family} in Xcode.")
 
 
-def capture(device, output, scene, clock, sizes):
-    print(f"Opening {scene} at {clock}")
-    env = dict(os.environ, SIMCTL_CHILD_DNT_HOUR=clock[:2],
-               SIMCTL_CHILD_DNT_SETTINGS=str(int(scene.startswith(("03", "04")))),
-               SIMCTL_CHILD_DNT_SUN=str(int(scene.startswith("04"))))
+def capture(device, output, scene, hour, settings, sizes):
+    print(f"Opening {scene} at {hour:02d}:00")
+    env = dict(os.environ, SIMCTL_CHILD_DNT_HOUR=str(hour),
+               SIMCTL_CHILD_DNT_SETTINGS=str(int(settings is not None)),
+               SIMCTL_CHILD_DNT_SUN=str(int(settings == "sun")))
     sim("launch", "--terminate-running-process", device, BUNDLE,
         "-AppleLanguages", "(en-GB)", "-AppleLocale", "en_GB", env=env)
     for delay in (12 if scene.startswith("01") else 7, 5, 8):
@@ -124,8 +134,8 @@ def main():
                 print(f"Preparing {family} simulator")
                 sim("bootstatus", device, "-b")
                 sim("install", device, str(app))
-                for scene, clock in SCENES:
-                    capture(device, directory, scene, clock, sizes)
+                for scene, hour, settings in SCENES:
+                    capture(device, directory, scene, hour, settings, sizes)
             finally:
                 # Only devices created by this invocation are touched.
                 for command in ("shutdown", "delete"):
@@ -134,6 +144,10 @@ def main():
         for family in DEVICES:
             target = OUTPUT / family
             target.mkdir(exist_ok=True)
+            # Discard only superseded outputs from the old four-screen capture.
+            for name in ("03-Schedule", "04-Sunrise-and-sunset"):
+                for ext in ("png", "jpeg"):
+                    (target / f"{name}.{ext}").unlink(missing_ok=True)
             for image in (work / family).iterdir():
                 for ext in ("png", "jpeg"):
                     old = target / (image.stem + "." + ext)
