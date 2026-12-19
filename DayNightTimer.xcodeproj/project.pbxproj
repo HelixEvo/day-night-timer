@@ -6,6 +6,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		06554FBCEFFF97E5482386AE /* ScheduleSync.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 3C0785B8FA708136D3318F00 /* ScheduleSync.swift */;
+		};
 		CC4F0C1926CA8F8690E2D883 /* DayNightTimerApp.swift in Sources */ = {
 			isa = PBXBuildFile;
 			fileRef = 40BCE0A26594D46DCD46D902 /* DayNightTimerApp.swift */;
@@ -102,6 +106,12 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		3C0785B8FA708136D3318F00 /* ScheduleSync.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ScheduleSync.swift;
+			sourceTree = "<group>";
+		};
 		40BCE0A26594D46DCD46D902 /* DayNightTimerApp.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -225,6 +235,7 @@
 				3A4B397BBB88E7262774648D /* ContentView.swift */,
 				C82FD505C469CCA026E5CB3D /* HourglassView.swift */,
 				8FD64773063B96C5FBB3A500 /* SettingsView.swift */,
+				3C0785B8FA708136D3318F00 /* ScheduleSync.swift */,
 				88F08365B3B64080B642212E /* Assets.xcassets */,
 				13F72A28DF33F6A9928CF3CC /* DayNightTimer.entitlements */,
 				705AF9C66202254732B8A17A /* Info.plist */,
@@ -322,6 +333,9 @@
 						CreatedOnToolsVersion = 16.0;
 						ProvisioningStyle = Automatic;
 						SystemCapabilities = {
+							com.apple.iCloud = {
+								enabled = 1;
+							};
 							com.apple.ApplicationGroups.iOS = {
 								enabled = 1;
 							};
@@ -386,6 +400,7 @@
 				1E8349CD4803B261A25F0370 /* ContentView.swift in Sources */,
 				66C23D965E8F8A3B040FAB8E /* HourglassView.swift in Sources */,
 				EDE9EF8C667BF1FB70901AE8 /* SettingsView.swift in Sources */,
+				06554FBCEFFF97E5482386AE /* ScheduleSync.swift in Sources */,
 				724750992025F02AE1AACB2F /* TimerSettings.swift in Sources */,
 				35A06A29840F352447BF0C82 /* DayCycle.swift in Sources */,
 				A92BFC138682E23891B24291 /* PhaseSky.swift in Sources */,
