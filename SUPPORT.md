@@ -18,6 +18,14 @@ When you change the schedule and tap **Done**, the app shows how far you are thr
 
 Choose **Sunrise & sunset**, tap **Use current location**, allow location access and tap **Done**. If you travel, tap **Update location** and save again. You can use **Schedule** at any time without granting location access.
 
+## How do I use the same schedule on two iPads?
+
+Sign in to iCloud with the same Apple Account on both devices. On the iPad with the schedule you want, tap the sliders button, turn on **Sync with iCloud** and tap **Done**. Repeat on the other iPad. This also works after reinstalling the app. The sync setting is separate on each device.
+
+An unconfigured device uses the schedule in iCloud. If two saved schedules differ, choose which one to keep or turn sync off to keep them separate. Sync includes the timing mode, both start times and any saved approximate location. Each device uses its own clock.
+
+You can keep using the timer offline. Open the app when connected to check for changes. Tap the sliders button to see the sync status or use **Sync Now**. Widgets update after the app receives the schedule and the system refreshes them. Turning sync off keeps the current schedule on your device.
+
 ## Can I hide the numbers on my Home Screen?
 
 Open the app once. Touch and hold an empty area of your Home Screen, choose **Edit → Add Widget** or the **+** button, then find **Day & Night Timer**. Swipe to **Simple Hourglass** for just the hourglass, sky and progress ring. Choose the detailed widget to see times as well.

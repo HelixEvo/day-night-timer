@@ -1,18 +1,21 @@
 import CoreLocation
 import SwiftUI
 import UIKit
-import WidgetKit
 
 struct SettingsView: View {
-    @Binding private var settings: TimerSettings
+    @EnvironmentObject private var sync: ScheduleSync
+    @State private var original: TimerSettings
     @State private var draft: TimerSettings
+    @State private var syncEnabled: Bool
+    @State private var confirmReplace = false
     @StateObject private var locator = SunLocationLookup()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
-    init(settings: Binding<TimerSettings>) {
-        _settings = settings
-        _draft = State(initialValue: settings.wrappedValue)
+    init(settings: TimerSettings, syncEnabled: Bool) {
+        _original = State(initialValue: settings)
+        _draft = State(initialValue: settings)
+        _syncEnabled = State(initialValue: syncEnabled)
     }
 
     private var canSave: Bool {
@@ -45,6 +48,7 @@ struct SettingsView: View {
                     locationSection
                 }
 
+                syncSection
                 privacySection
             }
             .scrollContentBackground(.hidden)
@@ -57,13 +61,11 @@ struct SettingsView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
-                        let updated = draft.validated
-                        if settings != updated {
-                            updated.save()
-                            settings = updated
-                            WidgetCenter.shared.reloadAllTimelines()
+                        if original != sync.settings && draft != sync.settings && draft != original {
+                            confirmReplace = true
+                        } else {
+                            save()
                         }
-                        dismiss()
                     }
                     .disabled(!canSave)
                 }
@@ -71,6 +73,19 @@ struct SettingsView: View {
         }
         .preferredColorScheme(.dark)
         .tint(Color(red: 0.96, green: 0.76, blue: 0.48))
+        .alert("The schedule changed while you were editing", isPresented: $confirmReplace) {
+            Button("Use My Changes", role: .destructive) { save() }
+            Button("Keep Updated Schedule", role: .cancel) { dismiss() }
+        } message: {
+            Text("Saving your changes will replace the schedule received from another device.")
+        }
+        .onChange(of: sync.settings) { _, updated in
+            if draft == original && locator.state != .working {
+                original = updated
+                draft = updated
+            }
+        }
+        .onChange(of: sync.enabled) { _, enabled in syncEnabled = enabled }
         .onChange(of: locator.coordinate) { _, point in
             if let point, draft.mode == .sun {
                 draft.latitude = point.latitude
@@ -81,6 +96,36 @@ struct SettingsView: View {
             if mode == .fixed { locator.cancel() }
         }
         .onDisappear { locator.cancel() }
+    }
+
+    private func save() {
+        sync.save(draft == original ? sync.settings : draft, sync: syncEnabled)
+        dismiss()
+    }
+
+    private var syncSection: some View {
+        Section {
+            Toggle("Sync with iCloud", isOn: $syncEnabled)
+            if syncEnabled && sync.enabled {
+                HStack {
+                    Button("Sync Now") { sync.syncNow() }
+                        .disabled(sync.syncing || sync.conflict != nil || draft != original)
+                    Spacer()
+                    if sync.syncing { ProgressView() }
+                }
+            }
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                if syncEnabled {
+                    Text("Sync your schedule and any saved approximate location across devices signed in to the same Apple Account.")
+                }
+                if syncEnabled != sync.enabled {
+                    Text(syncEnabled ? "Tap Done to start syncing." : "Tap Done to stop syncing. Both your local and iCloud copies will be kept.")
+                } else if !sync.status.isEmpty {
+                    Text(sync.status)
+                }
+            }
+        }
     }
 
     private var privacySection: some View {
@@ -104,7 +149,7 @@ struct SettingsView: View {
         } footer: {
             if draft.latitude != nil {
                 Text("Clearing the location switches to Schedule. Tap Done to save.")
-            } else if settings.latitude != nil {
+            } else if original.latitude != nil {
                 Text("Tap Done to clear the location for the app and widget, or Cancel to keep it.")
             }
         }
