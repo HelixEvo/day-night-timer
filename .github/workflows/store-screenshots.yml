@@ -1,5 +1,7 @@
 name: App Store screenshots
 on:
+  push:
+    branches: [agent/icloud-store-screenshots]
   workflow_dispatch:
     inputs:
       alternate_runner:
@@ -24,7 +26,11 @@ jobs:
             export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
           fi
           xcodebuild -version
-          python3 -u Scripts/store_screenshots.py
+          python3 -u - <<'PY'
+          from Scripts import store_screenshots as shots
+          shots.SCENES = shots.SCENES[-2:]
+          shots.main()
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Day-Night-Timer-App-Store
