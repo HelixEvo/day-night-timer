@@ -2,11 +2,16 @@ import SwiftUI
 
 @main
 struct DayNightTimerApp: App {
-    @State private var settings = TimerSettings.load()
+    @StateObject private var schedule = ScheduleSync()
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
-            ContentView(settings: $settings)
+            ContentView(settings: schedule.settings)
+                .environmentObject(schedule)
+        }
+        .onChange(of: phase, initial: true) { _, phase in
+            schedule.setActive(phase == .active)
         }
     }
 }

@@ -63,13 +63,13 @@ def build(work):
             }}"""
 
     replace_once(work / "DayNightTimer/DayNightTimerApp.swift",
-                 "ContentView(settings: $settings)",
-                 "ContentView(settings: $settings).statusBarHidden(true)" + on_appear("timer"))
+                 "ContentView(settings: schedule.settings)",
+                 "ContentView(settings: schedule.settings).statusBarHidden(true)" + on_appear("timer"))
     replace_once(view, "var showSettings = false",
                  'var showSettings = ProcessInfo.processInfo.environment["DNT_SETTINGS"] == "1"')
     replace_once(work / "DayNightTimer/SettingsView.swift",
-                 "_draft = State(initialValue: settings.wrappedValue)",
-                 """var initial = settings.wrappedValue
+                 "_draft = State(initialValue: settings)",
+                 """var initial = settings
         if ProcessInfo.processInfo.environment["DNT_SUN"] == "1" { initial.mode = .sun }
         _draft = State(initialValue: initial)""")
     replace_once(work / "DayNightTimer/SettingsView.swift",
