@@ -28,6 +28,8 @@ SCENES = [
     ("03-Day-begins", 7, None),
     ("04-Schedule", 12, "fixed"),
     ("05-Sunrise-and-sunset", 12, "sun"),
+    ("06-Enable-iCloud", 12, "enable"),
+    ("07-iCloud-synced", 21, "synced"),
 ]
 
 
@@ -62,18 +64,32 @@ def build(work):
                 try? Data().write(to: url)
             }}"""
 
-    replace_once(work / "DayNightTimer/DayNightTimerApp.swift",
-                 "ContentView(settings: schedule.settings)",
+    app = work / "DayNightTimer/DayNightTimerApp.swift"
+    replace_once(app, "ContentView(settings: schedule.settings)",
                  "ContentView(settings: schedule.settings).statusBarHidden(true)" + on_appear("timer"))
     replace_once(view, "var showSettings = false",
                  'var showSettings = ProcessInfo.processInfo.environment["DNT_SETTINGS"] == "1"')
-    replace_once(work / "DayNightTimer/SettingsView.swift",
-                 "_draft = State(initialValue: settings)",
-                 """var initial = settings
-        if ProcessInfo.processInfo.environment["DNT_SUN"] == "1" { initial.mode = .sun }
+    # Keep every capture offline. Use the real sheet with an unsaved toggle or
+    # a completed sync and example London coordinates, never a tester's account.
+    replace_once(app, "schedule.setActive(phase == .active)", "schedule.setActive(false)")
+    replace_once(work / "DayNightTimer/ScheduleSync.swift", "init() {", """init() {
+        if let scene = ProcessInfo.processInfo.environment["DNT_SCENE"] {
+            if scene == "synced" {
+                settings = TimerSettings(mode: .sun, latitude: 51.5, longitude: -0.1)
+                checkpoint = Checkpoint()
+                status = "Up to date"
+            }
+            return
+        }""")
+    sheet = work / "DayNightTimer/SettingsView.swift"
+    replace_once(sheet, "_draft = State(initialValue: settings)",
+                 """let scene = ProcessInfo.processInfo.environment["DNT_SCENE"]
+        var initial = settings
+        if scene == "sun" { initial.mode = .sun }
         _draft = State(initialValue: initial)""")
-    replace_once(work / "DayNightTimer/SettingsView.swift",
-                 ".preferredColorScheme(.dark)",
+    replace_once(sheet, "_syncEnabled = State(initialValue: syncEnabled)",
+                 '_syncEnabled = State(initialValue: syncEnabled || scene == "enable")')
+    replace_once(sheet, ".preferredColorScheme(.dark)",
                  ".preferredColorScheme(.dark).statusBarHidden(true)" + on_appear("settings"))
     subprocess.run(["xcodebuild", "-quiet", "-project", "DayNightTimer.xcodeproj",
                     "-scheme", "DayNightTimer", "-configuration", "Debug",
@@ -102,17 +118,20 @@ def create_device(family, names):
 
 
 def settings_visible(path):
-    # Both settings screens have a dark panel in the centre. A slow simulator can
-    # still show the bright noon timer while the sheet's presentation is pending.
+    # Average the centre patch so one light glyph can't invalidate the sheet.
     with tempfile.TemporaryDirectory() as tmp:
         sample = Path(tmp) / "centre.bmp"
-        subprocess.run(["sips", "-c", "1", "1", "-s", "format", "bmp", str(path),
+        subprocess.run(["sips", "-c", "96", "96", "-s", "format", "bmp", str(path),
                         "--out", str(sample)], check=True, stdout=subprocess.DEVNULL)
         data = sample.read_bytes()
         offset = int.from_bytes(data[10:14], "little")
-        if data[:2] != b"BM" or int.from_bytes(data[28:30], "little") not in (24, 32):
-            raise RuntimeError("Unexpected format for the settings preview pixel.")
-        return max(data[offset:offset + 3]) < 110
+        bits = int.from_bytes(data[28:30], "little")
+        if data[:2] != b"BM" or bits not in (24, 32):
+            raise RuntimeError("Unexpected format for the settings preview.")
+        # Width 96 keeps both bitmap formats aligned without row padding.
+        stride = bits // 8
+        pixels = data[offset:offset + 96 * 96 * stride]
+        return all(sum(pixels[channel::stride]) < 110 * 96 * 96 for channel in range(3))
 
 
 def capture(device, output, scene, hour, settings, sizes):
@@ -122,7 +141,7 @@ def capture(device, output, scene, hour, settings, sizes):
     ready.unlink(missing_ok=True)
     env = dict(os.environ, SIMCTL_CHILD_DNT_HOUR=str(hour),
                SIMCTL_CHILD_DNT_SETTINGS=str(int(settings is not None)),
-               SIMCTL_CHILD_DNT_SUN=str(int(settings == "sun")))
+               SIMCTL_CHILD_DNT_SCENE=settings or "timer")
     sim("launch", "--terminate-running-process", device, BUNDLE,
         "-AppleLanguages", "(en-GB)", "-AppleLocale", "en_GB", env=env)
     deadline = time.monotonic() + 150
