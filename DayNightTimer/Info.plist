@@ -25,7 +25,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Day &amp; Night Timer uses your approximate location to calculate sunrise and sunset on this device.</string>
+	<string>Day &amp; Night Timer uses your approximate location to calculate sunrise and sunset. If you turn on iCloud sync, your saved approximate location also syncs across your devices.</string>
 	<key>NSLocationDefaultAccuracyReduced</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

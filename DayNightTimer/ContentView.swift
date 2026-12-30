@@ -3,7 +3,8 @@ import UIKit
 
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @Binding var settings: TimerSettings
+    @EnvironmentObject private var sync: ScheduleSync
+    let settings: TimerSettings
     @State private var showSettings = false
     @State private var phaseCache = PhaseCache()
 
@@ -18,16 +19,46 @@ struct ContentView: View {
                        animateGlass: scenePhase == .active && !showSettings,
                        openSettings: { showSettings = true })
         }
-        .sheet(isPresented: $showSettings) { SettingsView(settings: $settings) }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(settings: settings, syncEnabled: sync.enabled)
+        }
+        .alert("Which schedule should all devices use?", isPresented: Binding(
+            get: { !showSettings && sync.conflict != nil },
+            set: { _ in }
+        ), presenting: sync.conflict) { choice in
+            Button("Use iCloud Schedule") { sync.resolve(choice, useCloud: true) }
+            Button("Use This Device’s Schedule") { sync.resolve(choice, useCloud: false) }
+            Button("Turn Off Sync", role: .cancel) { sync.disable() }
+        } message: { choice in
+            Text("This device uses \(settings.summary). iCloud has \(choice.remote.summary). Turning off sync keeps the two schedules separate.")
+        }
+        .alert("iCloud sync is off", isPresented: Binding(
+            get: { !showSettings && sync.stoppedReason != nil },
+            set: { if !$0 { sync.stoppedReason = nil } }
+        ), presenting: sync.stoppedReason) { _ in
+            Button("OK") {}
+        } message: { reason in
+            Text(reason)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                settings = TimerSettings.load()
                 phaseCache = PhaseCache()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             phaseCache = PhaseCache()
         }
+    }
+}
+
+private extension TimerSettings {
+    var summary: String {
+        let hours = String(format: "%02d:%02d–%02d:%02d", dayStartMinutes / 60, dayStartMinutes % 60,
+                           nightStartMinutes / 60, nightStartMinutes % 60)
+        guard let latitude, let longitude else { return "\(hours) with no saved location" }
+        let place = String(format: "%.1f°, %.1f°", latitude, longitude)
+        return mode == .sun ? "sunrise and sunset at \(place) (schedule \(hours))"
+                            : "\(hours) with \(place) saved"
     }
 }
 
