@@ -62,3 +62,9 @@ Use two iPads on the same Apple Account and in the same environment. Run these c
 5. In Xcode select the **DayNightTimer** scheme and **Any iOS Device (arm64)** or a connected iPad. Choose **Product → Archive**. In **Window → Organizer → Archives**, select that archive, choose **Distribute App → TestFlight & App Store** and follow the upload prompts. Once processing finishes, you can install the build on your iPad through TestFlight.
 6. In the App Store version record, select the processed build. Add the description, category, age-rating answers, review contact, support URL, price, availability, and [screenshots for the supported iPad and iPhone displays](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/). Day and night make a useful screenshot pair.
 7. Choose manual release if you want to control the launch. Select **Add for Review**, then **Submit for Review**. After approval, release the version from App Store Connect if you chose manual release.
+
+## App Store screenshots
+
+In GitHub, open **Actions → App Store screenshots → Run workflow**. Select the branch you want to capture and choose **Run workflow**. Once the run finishes, download **Day-Night-Timer-App-Store** from **Artifacts** within seven days. The archive contains a folder for each device size.
+
+Screenshots run only on request. Pushes, pull requests, merges and releases do not start a capture.
